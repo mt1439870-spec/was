@@ -1,1 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Voxel API - Control de Bots</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body { background: #0f0f0f; color: #e0e0e0; height: 100vh; display: flex; }
+    
+    .sidebar {
+      width: 280px;
+      background: #1a1a1a;
+      border-right: 1px solid #333;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    h2 { font-size: 16px; margin-bottom: 15px; color: #aaa; }
+    
+    .bot-item {
+      background: #252525;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      border: 2px solid transparent;
+    }
+    .bot-item:hover { background: #2f2f2f; }
+    .bot-item.selected { border-color: #3b82f6; }
+    .bot-item .name { font-weight: 600; }
+    .bot-item .status { font-size: 12px; color: #22c55e; margin-top: 4px; }
+    .bot-item .no-script { color: #ef4444; }
+    
+    .console {
+      flex: 1;
+      background: #000;
+      padding: 16px;
+      overflow-y: auto;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    
+    .log-line { margin-bottom: 4px; }
+    .log-system { color: #60a5fa; }
+    .log-info { color: #a3a3a3; }
+    .log-error { color: #f87171; }
+    .log-success { color: #4ade80; }
+    
+    .command-bar {
+      padding: 16px;
+      background: #1a1a1a;
+      border-top: 1px solid #333;
+      display: flex;
+      gap: 10px;
+    }
+    
+    input {
+      flex: 1;
+      background: #111;
+      border: 1px solid #333;
+      color: white;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    
+    button {
+      background: #3b82f6;
+      color: white;
+      border: none;
+      padding: 0 24px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: #2563eb; }
+    
+    .empty { color: #666; font-size: 14px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h2>BOTS ONLINE</h2>
+    <div id="botsList">
+      <div class="empty">Ningún bot conectado</div>
+    </div>
+  </div>
 
+  <div class="main">
+    <div class="console" id="console"></div>
+    
+    <div class="command-bar">
+      <input type="text" id="commandInput" placeholder="Escribe un comando..." autofocus>
+      <button onclick="sendCommand()">Enviar</button>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    let selectedBotId = 'all';
+    let bots = [];
+
+    socket.on('bots:update', (list) => {
+      bots = list;
+      renderBots();
+    });
+
+    socket.on('gui:log', (data) => {
+      addLog(data);
+    });
+
+    socket.emit('gui:getBots');
+
+    function renderBots() {
+      const container = document.getElementById('botsList');
+      
+      if (bots.length === 0) {
+        container.innerHTML = '<div class="empty">Ningún bot conectado</div>';
+        return;
+      }
+
+      container.innerHTML = bots.map(bot => `
+        <div class="bot-item ${selectedBotId === bot.id ? 'selected' : ''}" 
+             onclick="selectBot('${bot.id}')">
+          <div class="name">${bot.name}</div>
+          <div class="status ${bot.hasScript ? '' : 'no-script'}">
+            ${bot.hasScript ? '● Script cargado' : '● Sin script'}
+          </div>
+        </div>
+      `).join('') + `
+        <div class="bot-item ${selectedBotId === 'all' ? 'selected' : ''}" 
+             onclick="selectBot('all')" style="margin-top:12px; border-style:dashed;">
+          <div class="name">→ TODOS LOS BOTS</div>
+        </div>
+      `;
+    }
+
+    function selectBot(id) {
+      selectedBotId = id;
+      renderBots();
+    }
+
+    function addLog(data) {
+      const consoleEl = document.getElementById('console');
+      const typeClass = `log-${data.type || 'info'}`;
+      
+      const line = document.createElement('div');
+      line.className = `log-line ${typeClass}`;
+      line.textContent = `[${data.time}] [${data.botId}] ${data.message}`;
+      
+      consoleEl.appendChild(line);
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+
+    function sendCommand() {
+      const input = document.getElementById('commandInput');
+      const command = input.value.trim();
+      if (!command) return;
+
+      socket.emit('gui:command', {
+        botId: selectedBotId,
+        command: command
+      });
+
+      input.value = '';
+      input.focus();
+    }
+
+    document.getElementById('commandInput').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') sendCommand();
+    });
+  </script>
+</body>
+</html>
